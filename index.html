@@ -1,0 +1,662 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>환자 초진 안내카톡 생성기</title>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+
+        body {
+            font-family: 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif;
+            background: #f0f2f5;
+            min-height: 100vh;
+            padding: 28px 16px;
+            color: #1a1a1a;
+        }
+
+        .container { max-width: 960px; margin: 0 auto; }
+
+        h1 { font-size: 1.35rem; font-weight: 700; margin-bottom: 4px; }
+        .subtitle { font-size: 0.84rem; color: #888; margin-bottom: 20px; }
+
+        .settings-bar {
+            background: #fff;
+            border-radius: 10px;
+            padding: 14px 18px;
+            margin-bottom: 16px;
+            box-shadow: 0 1px 4px rgba(0,0,0,0.07);
+            display: flex;
+            gap: 12px;
+            align-items: center;
+            flex-wrap: wrap;
+        }
+
+        .settings-bar label {
+            font-size: 0.8rem; font-weight: 600; color: #555; white-space: nowrap;
+        }
+
+        .settings-bar input[type="text"],
+        .settings-bar input[type="password"] {
+            flex: 1; min-width: 160px;
+            padding: 8px 11px;
+            border: 1.5px solid #e0e0e0; border-radius: 7px;
+            font-size: 0.85rem; font-family: inherit; background: #fafafa;
+        }
+
+        .settings-bar input:focus { outline: none; border-color: #4A90E2; background: #fff; }
+
+        .sep { width: 1px; height: 28px; background: #e8e8e8; }
+
+        .btn-save {
+            padding: 8px 16px; background: #4A90E2; color: #fff;
+            border: none; border-radius: 7px; font-size: 0.82rem;
+            font-weight: 600; cursor: pointer; white-space: nowrap;
+        }
+        .btn-save:hover { background: #3a7bd5; }
+
+        .api-guide { font-size: 0.76rem; color: #aaa; width: 100%; padding-top: 2px; }
+        .api-guide a { color: #4A90E2; text-decoration: none; }
+        .api-guide a:hover { text-decoration: underline; }
+
+        .saved-badge { display: none; font-size: 0.75rem; color: #27ae60; font-weight: 600; }
+
+        /* 카테고리 탭 */
+        .tabs {
+            display: flex; gap: 6px; margin-bottom: 14px;
+        }
+
+        .tab {
+            padding: 8px 18px;
+            border-radius: 8px;
+            border: 2px solid #e0e0e0;
+            background: #fff;
+            font-size: 0.88rem; font-weight: 600;
+            cursor: pointer; color: #888;
+            transition: all 0.15s;
+        }
+
+        .tab:hover { border-color: #4A90E2; color: #4A90E2; }
+
+        .tab.active-건보 { background: #4A90E2; border-color: #4A90E2; color: #fff; }
+        .tab.active-자보 { background: #E25C4A; border-color: #E25C4A; color: #fff; }
+        .tab.active-한약 { background: #5C8A3C; border-color: #5C8A3C; color: #fff; }
+
+        /* 그리드 */
+        .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+        @media (max-width: 700px) { .grid { grid-template-columns: 1fr; } }
+
+        .card {
+            background: #fff; border-radius: 12px;
+            padding: 22px; box-shadow: 0 1px 4px rgba(0,0,0,0.08);
+        }
+
+        .card-title {
+            font-size: 0.78rem; font-weight: 700; color: #888;
+            letter-spacing: 0.06em; text-transform: uppercase; margin-bottom: 12px;
+        }
+
+        textarea.chart-input {
+            width: 100%; height: 360px;
+            padding: 13px;
+            border: 1.5px solid #e0e0e0; border-radius: 9px;
+            font-size: 0.87rem; font-family: 'Malgun Gothic', monospace;
+            line-height: 1.65; resize: vertical;
+            background: #fafafa; color: #1a1a1a;
+        }
+
+        textarea.chart-input:focus { outline: none; border-color: #4A90E2; background: #fff; }
+
+        .hint { font-size: 0.76rem; color: #bbb; margin-top: 8px; line-height: 1.6; }
+
+        .btn-generate {
+            width: 100%; padding: 14px;
+            background: #4A90E2; color: #fff;
+            border: none; border-radius: 9px;
+            font-size: 0.95rem; font-weight: 700;
+            cursor: pointer; margin-top: 12px;
+            transition: background 0.2s;
+        }
+
+        .btn-generate:hover { background: #3a7bd5; }
+        .btn-generate:disabled { background: #b0c8eb; cursor: not-allowed; }
+        .btn-generate.cat-자보 { background: #E25C4A; }
+        .btn-generate.cat-자보:hover { background: #c94a38; }
+        .btn-generate.cat-자보:disabled { background: #f0b0a8; }
+        .btn-generate.cat-한약 { background: #5C8A3C; }
+        .btn-generate.cat-한약:hover { background: #4a7030; }
+        .btn-generate.cat-한약:disabled { background: #a8c890; }
+
+        /* 카카오톡 */
+        .kakao-preview {
+            background: #b2c7d9; border-radius: 10px;
+            padding: 16px; min-height: 360px;
+        }
+
+        .kakao-bubble-wrap { display: flex; flex-direction: column; align-items: flex-start; }
+        .kakao-sender { font-size: 0.75rem; font-weight: 700; color: #2c3e50; margin-bottom: 5px; }
+        .kakao-bubble {
+            background: #fff; border-radius: 4px 14px 14px 14px;
+            padding: 13px 15px;
+            font-size: 0.88rem; line-height: 1.7; color: #1a1a1a;
+            max-width: 95%; white-space: pre-wrap; word-break: keep-all;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.12);
+        }
+
+        .kakao-empty {
+            display: flex; flex-direction: column;
+            align-items: center; justify-content: center;
+            height: 300px; color: #7a93a8;
+            font-size: 0.85rem; text-align: center; line-height: 1.9;
+        }
+
+        .loading-wrap {
+            display: none; flex-direction: column;
+            align-items: center; justify-content: center;
+            height: 300px; gap: 12px;
+        }
+
+        .spinner {
+            width: 32px; height: 32px;
+            border: 3px solid rgba(255,255,255,0.4);
+            border-top-color: #fff;
+            border-radius: 50%;
+            animation: spin 0.8s linear infinite;
+        }
+
+        @keyframes spin { to { transform: rotate(360deg); } }
+        .loading-text { color: #4a6a7e; font-size: 0.84rem; font-weight: 600; }
+
+        .btn-copy {
+            width: 100%; padding: 12px;
+            background: #FEE500; color: #1a1a1a;
+            border: none; border-radius: 9px;
+            font-size: 0.9rem; font-weight: 700;
+            cursor: pointer; margin-top: 12px;
+        }
+        .btn-copy:hover { background: #f0d800; }
+        .btn-copy:disabled { background: #e8e8e8; color: #bbb; cursor: not-allowed; }
+
+        .copy-done {
+            display: none; text-align: center;
+            font-size: 0.82rem; color: #27ae60;
+            font-weight: 600; margin-top: 7px;
+        }
+
+        .error-box {
+            display: none; background: #fff0f0;
+            border: 1.5px solid #ffc0c0; border-radius: 8px;
+            padding: 11px 14px; font-size: 0.83rem;
+            color: #c0392b; margin-top: 10px; line-height: 1.6;
+        }
+    </style>
+</head>
+<body>
+<div class="container">
+    <h1>환자 초진 안내카톡 생성기</h1>
+    <p class="subtitle">EMR 차트를 붙여넣으면 AI가 분석해서 카카오톡 메시지를 자동으로 만들어줍니다.</p>
+
+    <div class="settings-bar">
+        <label>원장</label>
+        <select id="doctor" style="padding:8px 11px;border:1.5px solid #e0e0e0;border-radius:7px;font-size:0.85rem;font-family:inherit;background:#fafafa;cursor:pointer;">
+            <option value="강덕기">강덕기 원장</option>
+            <option value="강정민">강정민 원장</option>
+            <option value="배정기">배정기 원장</option>
+            <option value="이효주" selected>이효주 원장</option>
+        </select>
+        <div class="sep"></div>
+        <label>병원명</label>
+        <input type="text" id="clinic" placeholder="예: 경산S한의원" style="max-width:180px;">
+        <div class="sep"></div>
+        <label>Groq API 키</label>
+        <input type="password" id="apiKey" placeholder="gsk_...">
+        <button class="btn-save" onclick="saveSettings()">저장</button>
+        <span class="saved-badge" id="savedBadge">저장됨</span>
+        <div class="api-guide">
+            API 키가 없으시면 <a href="https://console.groq.com/keys" target="_blank">console.groq.com</a>에서 무료 발급 후 입력해 주세요.
+        </div>
+    </div>
+
+    <div class="tabs">
+        <button class="tab active-건보" id="tab-건보" onclick="selectTab('건보')">건보 환자</button>
+        <button class="tab" id="tab-자보" onclick="selectTab('자보')">자보 환자</button>
+        <button class="tab" id="tab-한약" onclick="selectTab('한약')">한약 환자</button>
+    </div>
+
+    <div class="grid">
+        <div class="card">
+            <div class="card-title" id="chartLabel">EMR 차트 붙여넣기 — 건보 환자</div>
+            <div style="display:flex;align-items:center;gap:10px;margin-bottom:10px;">
+                <label style="font-size:0.82rem;font-weight:600;color:#444;white-space:nowrap;">환자 이름</label>
+                <input type="text" id="patientName" placeholder="예: 홍길동"
+                    style="flex:1;padding:9px 12px;border:1.5px solid #e0e0e0;border-radius:8px;font-size:0.9rem;font-family:inherit;background:#fafafa;">
+            </div>
+            <textarea class="chart-input" id="chart" placeholder="EMR에서 복사한 차트 내용을 그대로 붙여넣어 주세요.
+
+환자명, 주소(증상), 현병력, 진단, 치료 계획 등이 포함되면 더 정확합니다."></textarea>
+            <p class="hint">차트 형식에 상관없이 붙여넣으시면 됩니다.</p>
+            <button class="btn-generate" id="genBtn" onclick="generate()">카톡 메시지 생성하기</button>
+            <div class="error-box" id="errorBox"></div>
+        </div>
+
+        <div class="card">
+            <div class="card-title">카카오톡 미리보기</div>
+            <div class="kakao-preview" id="previewArea">
+                <div class="kakao-empty" id="emptyState">
+                    💬<br><br>차트를 붙여넣고<br>생성 버튼을 눌러주세요.
+                </div>
+                <div class="loading-wrap" id="loadingState">
+                    <div class="spinner"></div>
+                    <div class="loading-text">AI가 차트를 분석하고 있습니다...</div>
+                </div>
+                <div class="kakao-bubble-wrap" id="bubbleWrap" style="display:none;">
+                    <div class="kakao-sender" id="bubbleSender"></div>
+                    <div class="kakao-bubble" id="bubbleText"></div>
+                </div>
+            </div>
+            <button class="btn-copy" id="copyBtn" onclick="copyMessage()" disabled>카카오톡 메시지 복사</button>
+            <div class="copy-done" id="copyDone">클립보드에 복사되었습니다!</div>
+        </div>
+    </div>
+</div>
+
+<script>
+    let generatedMessage = '';
+    let currentTab = '건보';
+
+    const FIXED_ENDING = '증상이 잘 회복될 수 있도록 함께 노력하겠습니다.\n궁금한 점 있으시면 언제든 편하게 문의 주세요😊\n\n다음 내원일에 뵙겠습니다';
+
+    function applyFixedEnding(text) {
+        const endings = [
+            /\n*증상이 잘 회복될[\s\S]*$/,
+            /\n*궁금한 점 있으시면[\s\S]*$/,
+            /\n*빠른 회복을[\s\S]*$/,
+            /\n*빠른 쾌유를[\s\S]*$/,
+            /\n*함께 노력하겠습니다[\s\S]*$/,
+            /\n*다음 내원일에[\s\S]*$/,
+            /\n*감사합니다[\s\S]*$/,
+        ];
+        let cleaned = text.trim();
+        for (const pattern of endings) {
+            cleaned = cleaned.replace(pattern, '').trim();
+        }
+        return cleaned + '\n\n' + FIXED_ENDING;
+    }
+
+    const WHIPLASH_TEXT = '교통사고 시 흔히 발생하는 편타성 손상(Whiplash injury)은 목이 순간적으로 과도하게 꺾이면서 근육, 인대, 관절 주변에 손상이 생기는 질환입니다. 초기에는 단순 근육통처럼 느껴지지만, 적절히 치료하지 않으면 두통, 어지럼증이 동반되며 만성 통증으로 이어질 수 있습니다.';
+
+    function injectWhiplash(text) {
+        // 이미 편타성 손상 내용이 있으면 중복 삽입 안 함
+        if (text.includes('Whiplash') || text.includes('편타성')) return text;
+        // 📌 치료 계획 앞에 삽입
+        const marker = '📌 치료 계획';
+        const idx = text.indexOf(marker);
+        if (idx !== -1) {
+            return text.slice(0, idx) + WHIPLASH_TEXT + '\n\n' + text.slice(idx);
+        }
+        return text;
+    }
+
+    function stripForeignChars(text) {
+        // 화이트리스트: 한국어·영어·숫자·기호·이모티콘만 허용, 나머지 전부 제거
+        // 허용 범위: ASCII | 한글 자모 | 한글 음절 | 화살표·불릿 기호 | 이모티콘
+        text = text.replace(
+            /[^ -~ᄀ-ᇿ㄰-㆏가-힣←-➿︀-️‍\n\r\u{1F000}-\u{1FFFF}]/gu,
+            ''
+        );
+        text = text.replace(/[ \t]{2,}/g, ' ');
+        text = text.replace(/\n{3,}/g, '\n\n');
+        return text.trim();
+    }
+
+    window.addEventListener('load', () => {
+        const savedDoctor = localStorage.getItem('kk_doctor');
+        if (savedDoctor) document.getElementById('doctor').value = savedDoctor;
+        document.getElementById('clinic').value = localStorage.getItem('kk_clinic') || '';
+        document.getElementById('apiKey').value = localStorage.getItem('kk_apikey') || '';
+    });
+
+    function saveSettings() {
+        localStorage.setItem('kk_doctor', document.getElementById('doctor').value.trim());
+        localStorage.setItem('kk_clinic', document.getElementById('clinic').value.trim());
+        localStorage.setItem('kk_apikey', document.getElementById('apiKey').value.trim());
+        const badge = document.getElementById('savedBadge');
+        badge.style.display = 'inline';
+        setTimeout(() => { badge.style.display = 'none'; }, 2000);
+    }
+
+    function selectTab(tab) {
+        currentTab = tab;
+        ['건보', '자보', '한약'].forEach(t => {
+            const el = document.getElementById('tab-' + t);
+            el.className = 'tab' + (t === tab ? ' active-' + t : '');
+        });
+        const labels = { '건보': '건보 환자', '자보': '자보 환자', '한약': '한약 환자' };
+        document.getElementById('chartLabel').textContent = 'EMR 차트 붙여넣기 — ' + labels[tab];
+        const btn = document.getElementById('genBtn');
+        btn.className = 'btn-generate cat-' + tab;
+    }
+
+    function getSystemPrompt(tab, clinic, doctor) {
+        const common = `당신은 ${clinic} ${doctor} 원장의 카카오톡 메시지 작성을 돕는 어시스턴트입니다.
+EMR 차트를 분석해서 아래 예시와 동일한 스타일로 메시지를 작성하세요.
+규칙:
+- 메시지 본문만 출력하세요. 설명, 주석, 따옴표 없이 메시지만 출력하세요.
+- 반드시 한국어로 작성하세요.
+- 일본어 히라가나(あいう), 가타카나(アイウ) 사용 금지.
+- 영어는 의학 용어(예: Whiplash injury)처럼 꼭 필요한 경우에만 사용하세요.
+- 일반 단어는 절대 영어로 쓰지 마세요. 예: "same 자세" → "같은 자세", "long 시간" → "장시간".
+- 메시지를 완성한 후 반드시 한국어 맞춤법을 검토하고 교정한 뒤 출력하세요. 띄어쓰기, 조사, 어미 오류를 모두 수정하세요.
+- 마무리 인사는 쓰지 마세요. 집에서 관리법 섹션까지만 작성하고 끝내세요.`;
+
+        if (tab === '건보') {
+            return common + `
+
+=== 건보 환자 예시 1 ===
+안녕하세요, 모소희님😊
+오늘 진료 도와드린 경산S한의원 이효주 원장입니다.
+
+기존에도 한 달에 1회 정도 두통이 반복되던 상태였는데, 최근 3개월 사이 주 1회 정도로 빈도가 잦아지고 계시네요. 특히 이전에는 없던 후두부 통증이 새롭게 나타났고, 검사상 후두하근의 압통도 함께 확인되었습니다.
+
+자세 불균형으로 인해 목과 뒤통수 주변 근육 긴장되고 경추 주변의 만성적인 부담이 함께 영향을 주면서 두통 빈도가 증가한 것으로 보입니다. 특히 후두하근 긴장은 긴장성 두통과 편두통을 모두 악화시키는 경우가 많아 꾸준한 관리가 중요합니다.
+
+📌 치료 계획
+총 4~6주 정도 치료하면서 경과를 보도록 하겠습니다.
+• 주 2회 내원을 기준으로 치료하겠습니다.
+
+유지 관리: 증상이 줄어든 이후에도 목과 어깨 주변 긴장이 반복되면 두통이 다시 쉽게 재발할 수 있습니다. 자세 교정과 근육 긴장 관리까지 함께 해주시는 것이 중요합니다.
+
+📌 생활 관리 안내
+• 장시간 고개 숙이는 자세를 줄여주세요
+• 스마트폰, 컴퓨터 사용 시 중간중간 목 스트레칭을 해주세요
+• 수면 부족과 과로는 두통을 악화시킬 수 있어 충분한 휴식이 중요합니다
+• 카페인 과다 섭취나 불규칙한 식사도 두통 유발 요인이 될 수 있습니다
+
+📌 집에서 관리법
+• 목 뒤와 어깨 쪽 온찜질을 하루 1~2회 해주세요
+• 목을 갑자기 돌리거나 강하게 스트레칭하는 것은 피해주세요
+• 가벼운 목·흉추 스트레칭은 회복에 도움이 됩니다
+
+궁금한 점 있으시면 언제든 편하게 문의 주세요😊
+빠른 쾌유를 바랍니다. 감사합니다.
+=== 예시 끝 ===
+
+위 예시와 동일한 구조와 문체로 작성하세요.
+- 병원명: ${clinic}, 원장: ${doctor}
+- 인사: "안녕하세요, [이름]님😊 / 오늘 진료 도와드린 ${clinic} ${doctor} 원장입니다."
+- 증상 설명 2~3문장 (경과, 검사소견, 원인 분석)
+- 📌 치료 계획 (기간 + 주 내원 횟수, • 불릿)
+- 유지 관리 한 문단 (필요 시)
+- 📌 생활 관리 안내 (• 불릿 3~4개)
+- 📌 집에서 관리법 (• 불릿 3~4개)
+- 마무리: "궁금한 점 있으시면 언제든 편하게 문의 주세요😊\\n빠른 쾌유를 바랍니다. 감사합니다."`;
+        }
+
+        if (tab === '자보') {
+            return common + `
+
+=== 자보 환자 예시 1 (허리) ===
+안녕하세요. 오늘 홍길동님 진료 도와드린 경산S한의원 강덕기 원장입니다. 첫 내원 감사드립니다 🙏
+
+허리 통증은 사고 충격으로 갑작스러운 움직임이 원인으로 허리 근육과 인대에 무리가 가서 발생합니다. 홍길동님도 이번에 허리를 삐끗하시면서 급성으로 근육 및 인대 손상이 나타난 상태로 보입니다.
+
+📌 치료 계획
+1~3주차: 매일 치료 (집중치료로 빠른 회복 유도)
+4주 이후: 주 3회 내원
+12주~6개월: 주 2회 내원
+
+👉 교통사고 환자는 사고 건당 20회의 추나치료를 받을 수 있습니다. 추나치료는 어긋난 척추 및 관절 정렬을 바로잡아 통증을 줄이고 회복을 앞당겨줍니다. 집중치료기간 동안 추나치료를 병행해주세요.
+
+👉 교통사고 요통은 초기에 치료를 꾸준히 받는 것이 가장 중요합니다. 한 달 이상 치료 텀이 생기면 연속성이 끊겨 회복이 늦어지거나 치료가 제한될 수 있으니 꼭 안내드린 일정대로 내원해 주시길 권장드립니다.
+
+📌 집에서 관리법
+장시간 허리 숙이기, 같은 자세 오래 유지하기는 피해주세요.
+갑작스럽게 허리를 돌리거나 무거운 짐 들기는 삼가주세요.
+하루 1~2회 따뜻한 찜질이 회복에 도움이 됩니다.
+
+궁금한 점 있으시면 언제든 편하게 문의 주세요.
+빠른 회복을 위해 함께 노력하겠습니다🙂
+=== 예시 끝 ===
+
+=== 자보 환자 예시 2 (목/편타성) ===
+안녕하세요. 오늘 김장수님 진료 도와드린 경산S한의원 강덕기 원장입니다. 첫 내원 감사드립니다🙏
+
+교통사고 시 흔히 발생하는 편타성 손상(Whiplash injury)은 목이 순간적으로 과도하게 꺾이면서 근육, 인대, 관절 주변에 손상이 생기는 질환입니다. 초기에는 단순 근육통처럼 느껴지지만, 적절히 치료하지 않으면 두통, 어지럼증이 동반되며 만성 통증으로 이어질 수 있습니다.
+
+📌 치료 계획
+1~3주차: 매일 치료 (집중치료로 빠른 회복 유도)
+4주 이후: 주 3회 내원
+12주~6개월: 주 2회 내원
+
+👉 교통사고 환자는 사고 건당 20회의 추나치료를 받을 수 있습니다. 추나치료는 어긋난 척추 및 관절 정렬을 바로잡아 통증을 줄이고 회복을 앞당겨줍니다. 집중치료기간 동안 추나치료를 병행해주세요.
+
+👉 편타성 손상은 초기에 치료를 꾸준히 받는 것이 가장 중요합니다. 한 달 이상 치료 텀이 생기면 연속성이 끊겨 회복이 늦어지거나 치료가 제한될 수 있으니 꼭 안내드린 일정대로 내원해 주시길 권장드립니다.
+
+📌 집에서 관리법
+장시간 고개 숙이기, 같은 자세 오래 유지하기는 피해주세요.
+갑작스럽게 목을 돌리거나 무거운 짐 들기는 삼가주세요.
+하루 1~2회 따뜻한 찜질이 회복에 도움이 됩니다.
+
+궁금한 점 있으시면 언제든 편하게 문의 주세요.
+빠른 회복을 위해 함께 노력하겠습니다🙂
+=== 예시 끝 ===
+
+위 예시와 동일한 구조와 문체로 작성하세요.
+- 병원명: ${clinic}, 원장: ${doctor}
+- 인사: "안녕하세요. 오늘 [이름]님 진료 도와드린 ${clinic} ${doctor} 원장입니다. 첫 내원 감사드립니다 🙏"
+- 증상에 대한 의학적 설명 + "[이름]님도 ~ 상태로 보입니다" 로 연결
+- 📌 치료 계획: 1~3주차/4주 이후/12주~6개월 단계별 (줄바꿈, 불릿 없음)
+- 👉 추나치료 20회 안내 문단
+- 👉 진단명에 맞게 치료 연속성 강조 문단
+- 📌 집에서 관리법: 불릿 기호 없이 줄바꿈으로
+- 마무리: "궁금한 점 있으시면 언제든 편하게 문의 주세요.\\n빠른 회복을 위해 함께 노력하겠습니다🙂"`;
+        }
+
+        if (tab === '한약') {
+            return common + `
+
+=== 한약 환자 예시 1 (소화불량) ===
+안녕하세요. 정영호님 😊
+정영호님 진료 도와드린 경산S한의원 이효주 원장입니다. 저희 한의원을 믿고 찾아주셔서 감사드립니다 🙏
+
+정영호님께서는 위장 기능이 저하되어 음식 섭취 후 더부룩함, 속쓰림, 체기 등이 반복되는 기능성 소화불량 양상을 보이고 있습니다. 소화불량은 좋아졌다가도 과식, 스트레스, 불규칙한 식사로 인해 쉽게 재발할 수 있어 꾸준한 관리가 중요합니다.
+
+📌 치료 계획
+3개월 이상 주 2~3회 내원 치료
+증상 호전 시 주 1회 → 2주 1회로 조절
+이후 증상 재발 시 조기 내원 권장
+
+📌 집에서 관리법
+✔ 식사는 소량씩 천천히, 꼭꼭 씹어서 드세요 (과식 금지)
+✔ 기름진 음식, 밀가루, 야식은 최대한 줄여주세요
+✔ 카페인(커피), 탄산, 음주는 위 점막을 자극할 수 있어 조절 권장
+✔ 식후 바로 눕지 마시고 20~30분 정도 가볍게 걷기
+✔ 복부를 따뜻하게 유지 (온찜질 도움)
+✔ 스트레스 관리와 충분한 수면도 중요합니다
+
+소화기는 생활습관의 영향을 많이 받기 때문에 치료와 함께 관리해주시면 회복 속도가 훨씬 빨라집니다.
+
+궁금한 점 있으시면 언제든 편하게 문의 주세요 😊
+빠른 회복을 위해 함께 잘 관리해보겠습니다.
+=== 예시 끝 ===
+
+=== 한약 환자 예시 2 (알레르기 비염) ===
+안녕하세요. 정영호님 진료 도와드린 경산S한의원 이효주 원장입니다. 저희 한의원을 믿고 찾아주셔서 감사드립니다 🙏
+
+알레르기 비염은 호전과 악화를 반복하기 쉽습니다. 증상을 유발하는 요인을 만나면 재발이 되므로 환절기마다 꾸준한 관리가 필요합니다.
+
+📌 치료 계획
+3-6개월간 주 2-3회 내원
+이후 주 1회 → 2주에 1회 내원
+환절기 재내원
+
+📌 집에서 관리법
+✔ 코세척(생리식염수): 하루 1~2회 (아침/취침 전 추천)
+✔ 실내 습도 40~60% 유지, 건조하면 가습기/젖은 수건 활용
+✔ 외출 후 세안 + 코 주변/손 씻기, 가능하면 샤워도 도움 됩니다
+✔ 침구는 주 1회 이상 뜨거운 물 세탁, 이불/베개는 자주 털고 햇볕 건조
+✔ 찬 공기, 담배연기, 먼지, 강한 향(향수/디퓨저) 피하기
+✔ 과음, 야식, 맵고 자극적인 음식은 코막힘을 악화시킬 수 있어 조절 권장
+
+궁금한 점 있으시면 언제든 편하게 문의 주세요.
+빠른 회복을 위해 함께 잘 관리해보겠습니다 🙂
+=== 예시 끝 ===
+
+위 예시와 동일한 구조와 문체로 작성하세요.
+- 병원명: ${clinic}, 원장: ${doctor}
+- 인사: "안녕하세요. [이름]님 😊\\n[이름]님 진료 도와드린 ${clinic} ${doctor} 원장입니다. 저희 한의원을 믿고 찾아주셔서 감사드립니다 🙏"
+- 증상/진단 설명 + 관리 중요성 (2~3문장)
+- 📌 치료 계획: 내원 주기 단계별 (줄바꿈, 불릿 없음)
+- 📌 집에서 관리법: ✔ 체크마크로 5~7개
+- 추가 설명 문단 (생활습관 강조 등, 필요 시)
+- 마무리: "궁금한 점 있으시면 언제든 편하게 문의 주세요 😊\\n빠른 회복을 위해 함께 잘 관리해보겠습니다."`;
+        }
+    }
+
+    async function generate() {
+        const chart = document.getElementById('chart').value.trim();
+        const apiKey = document.getElementById('apiKey').value.trim();
+        const clinic = document.getElementById('clinic').value.trim() || '저희 한의원';
+        const doctor = document.getElementById('doctor').value.trim() || '원장';
+        const patientName = document.getElementById('patientName').value.trim();
+
+        if (!chart) { showError('차트 내용을 붙여넣어 주세요.'); return; }
+        if (!apiKey) { showError('Groq API 키를 입력해 주세요. console.groq.com 에서 무료 발급받을 수 있습니다.'); return; }
+
+        hideError();
+        setLoading(true);
+
+        try {
+            const response = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Authorization': `Bearer ${apiKey}`
+                },
+                body: JSON.stringify({
+                    model: 'llama-3.3-70b-versatile',
+                    max_tokens: 800,
+                    messages: [
+                        { role: 'system', content: getSystemPrompt(currentTab, clinic, doctor) },
+                        { role: 'user', content: `아래 차트를 분석해서 카카오톡 메시지를 작성해 주세요. 반드시 한국어로만 작성하세요.${patientName ? `\n환자 이름은 "${patientName}"입니다. 반드시 이 이름을 사용하세요.` : ''}\n\n${chart}` }
+                    ]
+                })
+            });
+
+            if (!response.ok) {
+                const err = await response.json().catch(() => ({}));
+                if (response.status === 401) throw new Error('API 키가 올바르지 않습니다. 키를 다시 확인해 주세요.');
+                if (response.status === 429) throw new Error('잠시 후 다시 시도해 주세요. (요청 한도 초과)');
+                throw new Error(`오류 ${response.status}: ${err.error?.message || '알 수 없는 오류'}`);
+            }
+
+            const data = await response.json();
+            generatedMessage = data.choices?.[0]?.message?.content?.trim() || '';
+            if (!generatedMessage) throw new Error('메시지 생성에 실패했습니다. 다시 시도해 주세요.');
+
+            // 자보 환자 + 목/어깨 증상 → 편타성 손상 문단 자동 삽입
+            if (currentTab === '자보' && /목|어깨|경추|편타|목덜미|경부/.test(chart)) {
+                generatedMessage = injectWhiplash(generatedMessage);
+            }
+
+            // 1차: JS로 히라가나·가타카나·한자 직접 제거
+            generatedMessage = stripForeignChars(generatedMessage);
+
+            // 2차: AI 교정 패스 (어색한 표현, 맞춤법)
+            document.getElementById('loadingState').querySelector('.loading-text').textContent = '메시지 교정 중...';
+            generatedMessage = await reviewMessage(generatedMessage, apiKey);
+
+            // 3차: 교정 후 남은 이물질 한 번 더 JS로 제거
+            generatedMessage = stripForeignChars(generatedMessage);
+
+            // 고정 마무리 문구 추가
+            generatedMessage = applyFixedEnding(generatedMessage);
+
+            showMessage(generatedMessage, clinic);
+        } catch (err) {
+            if (err.name === 'TypeError' && err.message.includes('fetch')) {
+                showError('네트워크 오류입니다. 인터넷 연결을 확인해 주세요.');
+            } else {
+                showError(err.message);
+            }
+            setLoading(false);
+        }
+    }
+
+    async function reviewMessage(text, apiKey) {
+        const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${apiKey}` },
+            body: JSON.stringify({
+                model: 'llama-3.3-70b-versatile',
+                max_tokens: 900,
+                messages: [
+                    {
+                        role: 'system',
+                        content: `당신은 한국어 의료 문서 교정 전문가입니다. 아래 카카오톡 메시지를 교정하세요.
+
+교정 기준:
+1. 히라가나, 가타카나 → 한국어로 교체 (예: ください → 주세요, ながら → 하면서)
+2. 한자 → 한글로 교체 (예: 避ける → 피하기, 長時間 → 장시간, 因此 → 따라서, 漢字 → 한자)
+3. 어색한 한국어 표현 → 자연스러운 구어체로 수정
+4. 불필요한 영어 단어 → 한국어로 교체 (예: same 자세 → 같은 자세)
+5. 맞춤법·띄어쓰기 교정
+
+유지할 것:
+- 메시지 구조와 내용 (📌 섹션, • 불릿, ✔ 체크, 👉 기호)
+- 😊 🙏 🙂 이모티콘
+- 의학 용어 영어 표기 (예: Whiplash injury)
+- 치료 계획의 숫자·기간
+
+교정된 메시지만 출력하세요. 설명 없이.`
+                    },
+                    { role: 'user', content: text }
+                ]
+            })
+        });
+        if (!res.ok) return text;
+        const data = await res.json();
+        return data.choices?.[0]?.message?.content?.trim() || text;
+    }
+
+    function showMessage(msg, clinic) {
+        setLoading(false);
+        document.getElementById('emptyState').style.display = 'none';
+        document.getElementById('loadingState').style.display = 'none';
+        const wrap = document.getElementById('bubbleWrap');
+        wrap.style.display = 'flex';
+        document.getElementById('bubbleSender').textContent = clinic;
+        document.getElementById('bubbleText').textContent = msg;
+        document.getElementById('copyBtn').disabled = false;
+        document.getElementById('copyDone').style.display = 'none';
+    }
+
+    function copyMessage() {
+        if (!generatedMessage) return;
+        navigator.clipboard.writeText(generatedMessage).then(() => {
+            const done = document.getElementById('copyDone');
+            done.style.display = 'block';
+            setTimeout(() => { done.style.display = 'none'; }, 2500);
+        });
+    }
+
+    function setLoading(on) {
+        document.getElementById('genBtn').disabled = on;
+        document.getElementById('genBtn').textContent = on ? '분석 중...' : '카톡 메시지 생성하기';
+        document.getElementById('loadingState').style.display = on ? 'flex' : 'none';
+        if (on) {
+            document.getElementById('emptyState').style.display = 'none';
+            document.getElementById('bubbleWrap').style.display = 'none';
+        }
+    }
+
+    function showError(msg) {
+        const box = document.getElementById('errorBox');
+        box.textContent = msg; box.style.display = 'block';
+        setLoading(false);
+    }
+
+    function hideError() { document.getElementById('errorBox').style.display = 'none'; }
+</script>
+</body>
+</html>
